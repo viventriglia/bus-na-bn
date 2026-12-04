@@ -303,6 +303,16 @@ window.BUS_SCHEDULE_DATA = {
       "Non si effettua il 24 e il 31 dicembre."
     ],
     [
+      "05:00",
+      "06:30",
+      "Benevento, Terminal bus - via Mustilli",
+      "Napoli Metropark - Terminal bus",
+      "AIR",
+      "",
+      "",
+      ""
+    ],
+    [
       "05:30",
       "07:15",
       "Benevento, Terminal bus - via Mustilli",
@@ -437,6 +447,16 @@ window.BUS_SCHEDULE_DATA = {
       "21:35",
       "Benevento, Terminal bus - via Mustilli",
       "Napoli Metropark - Terminal bus",
+      "AIR",
+      "",
+      "",
+      ""
+    ],
+    [
+      "06:30",
+      "08:30",
+      "Napoli Metropark - Terminal bus",
+      "Benevento, Terminal bus - via Mustilli",
       "AIR",
       "",
       "",
@@ -753,8 +773,8 @@ window.BUS_SCHEDULE_DATA = {
   ],
   "lineUpdates": {
     "AIR": {
-      "updated_at": "2026-11-19T10:24:30.688690+00:00",
-      "checked_at": "2026-12-01T16:17:41.772736+00:00"
+      "updated_at": "2026-12-04T08:24:18.044289+00:00",
+      "checked_at": "2026-12-04T08:24:18.044289+00:00"
     },
     "EAV": {
       "updated_at": "2026-11-24T10:55:55.091337+00:00",
@@ -762,10 +782,50 @@ window.BUS_SCHEDULE_DATA = {
     },
     "MOT.TAM": {
       "updated_at": "2026-09-05T16:47:58+02:00",
-      "checked_at": "2026-12-04T01:14:36.915374+00:00"
+      "checked_at": "2026-12-04T08:24:21.584778+00:00"
     }
   },
   "stopDetails": {
+    "[\"AIR\",\"05:00\",\"06:30\",\"Benevento, Terminal bus - via Mustilli\",\"Napoli Metropark - Terminal bus\",\"\",\"\"]": [
+      [
+        {
+          "name": "Benevento, Terminal bus - via Mustilli",
+          "note": "",
+          "time": "05:00"
+        },
+        {
+          "name": "Benevento, Bar 2000",
+          "note": "",
+          "time": "05:02"
+        },
+        {
+          "name": "Benevento, Via San Vito 96",
+          "note": "",
+          "time": "05:07"
+        },
+        {
+          "name": "Benevento, SS7 44, Via Appia DF citroen",
+          "note": "",
+          "time": "05:09"
+        },
+        {
+          "name": "Napoli,V.le Fulco Ruffo di C.,Terminal 2 Aeroporto",
+          "note": "",
+          "omittedBefore": true,
+          "time": "06:19"
+        },
+        {
+          "name": "Napoli,C.so Giuseppe Garibaldi,snc",
+          "note": "",
+          "time": "06:28"
+        },
+        {
+          "name": "Napoli Metropark - Terminal bus",
+          "note": "",
+          "time": "06:30"
+        }
+      ]
+    ],
     "[\"AIR\",\"05:30\",\"07:15\",\"Benevento, Terminal bus - via Mustilli\",\"Napoli Metropark - Terminal bus\",\"\",\"\"]": [
       [
         {
@@ -921,6 +981,41 @@ window.BUS_SCHEDULE_DATA = {
         },
         {
           "name": "Napoli Metropark - Terminal bus",
+          "note": "",
+          "time": "08:30"
+        }
+      ]
+    ],
+    "[\"AIR\",\"06:30\",\"08:30\",\"Napoli Metropark - Terminal bus\",\"Benevento, Terminal bus - via Mustilli\",\"\",\"\"]": [
+      [
+        {
+          "name": "Napoli Metropark - Terminal bus",
+          "note": "",
+          "time": "06:30"
+        },
+        {
+          "name": "Napoli, P.za Garibaldi, Corsia Centrale",
+          "note": "",
+          "time": "06:31"
+        },
+        {
+          "name": "Napoli, Via Oreste Salomone",
+          "note": "",
+          "time": "06:40"
+        },
+        {
+          "name": "Benevento, SS7 105,Via Appia km 258 900",
+          "note": "",
+          "omittedBefore": true,
+          "time": "08:10"
+        },
+        {
+          "name": "Benevento, Bar 2000",
+          "note": "",
+          "time": "08:19"
+        },
+        {
+          "name": "Benevento, Terminal bus - via Mustilli",
           "note": "",
           "time": "08:30"
         }
