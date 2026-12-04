@@ -205,17 +205,21 @@ def extract_table(table: list[list[str | None]], page_number: int) -> dict | Non
     holiday_columns = []
     for column in range(label_column + 1, len(origin_row)):
         validity = (header[column] or "").strip()
+        code = re.sub(r"_+", "_", validity.upper()).strip("_")
+        # NC is explicitly Christmas/New Year/Easter, not a weekday service.
+        # AIR leaves its days-of-operation cell blank in the mixed PDF.
+        holiday = code == "NC"
         if modern:
             days = normalized(days_headers[0][column])
-            code = re.sub(r"_+", "_", validity.upper()).strip("_")
-            holiday = days == "dom e festivi" and code == "A6_DOM"
+            holiday = (code == "NC" and not days) or (days == "dom e festivi" and code == "A6_DOM")
             weekday = days in {"lmmgv", "lmmgvs"} and bool(re.fullmatch(r"[A-Z0-9]+_?FE[56]", code))
             if not holiday and not weekday:
                 raise ScheduleError(f"Validità o giorni non riconosciuti/incoerenti: {validity!r}, {days!r}")
-            if holiday:
-                holiday_columns.append({"column": column + 1, "validity": validity,
-                                        "days": days_headers[0][column]})
-                continue
+        if holiday:
+            holiday_columns.append({"column": column + 1, "validity": validity,
+                                    "days": days_headers[0][column] if modern else "",
+                                    "reason": "Natale, Capodanno e Pasqua" if code == "NC" else "Domenica e festivi"})
+            continue
         departure = parse_time(origin_row[column])
         arrival = parse_time(destination_row[column])
         if not departure or not arrival:

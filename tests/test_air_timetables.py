@@ -14,7 +14,7 @@ from scripts import check_air_timetables as air
 def example_table(reverse=False):
     origin, destination = (air.NAPOLI, air.BENEVENTO) if reverse else (air.BENEVENTO, air.NAPOLI)
     return [
-        ["Validità:", "A6_FE6", "NC", "A7_FE6", "A6_FE6"],
+        ["Validità:", "A6_FE6", "A6_FE6", "A7_FE6", "A6_FE6"],
         [origin, "06:00", "", "06:00", "07:00"],
         ["Fermata intermedia", "06:30", "07:30", "06:30", "07:30"],
         [destination, "08:00", "09:00", "08:00", "09:00"],
@@ -62,6 +62,13 @@ class DiscoveryTests(unittest.TestCase):
 
 
 class TableTests(unittest.TestCase):
+    def test_legacy_nc_is_excluded_before_applying_manual_trip_exclusions(self):
+        table = example_table()
+        table[0][1] = "NC"
+        parsed = air.extract_table(table, 1)
+        self.assertEqual(len(parsed["trips"]), 2)
+        self.assertEqual(parsed["holiday_columns"][0]["reason"], "Natale, Capodanno e Pasqua")
+
     def test_blank_cells_do_not_shift_column_pairing(self):
         parsed = air.extract_table(example_table(), 1)
         self.assertEqual(
@@ -362,6 +369,26 @@ class MixedPdfTests(unittest.TestCase):
         payload = copy.deepcopy(self.fixture)
         payload['pages'][0]['table'] = [r for r in payload['pages'][0]['table']
                                        if air.normalized(r[0]) != 'giorni di effettuazione']
+        with self.assertRaises(air.ScheduleError):
+            self.run_fixture(payload)
+
+    def test_nc_with_blank_days_is_recognized_but_excluded_from_data_and_details(self):
+        payload = copy.deepcopy(self.fixture)
+        table = payload['pages'][0]['table']
+        table[0][1] = 'NC'
+        days = next(row for row in table if air.normalized(row[0]) == 'giorni di effettuazione')
+        days[1] = ''
+        tables, _ = self.run_fixture(payload)
+        self.assertEqual(len(tables[0]['holiday_columns']), 4)
+        self.assertEqual(tables[0]['holiday_columns'][0]['reason'], 'Natale, Capodanno e Pasqua')
+        trips, _ = air.apply_rules(tables, {'ignored_trips': []})
+        excluded = air.Trip('benevento_napoli', '05:00', '06:30')
+        self.assertNotIn(excluded, trips)
+        self.assertNotIn(air.generate_data.trip_key(excluded.csv_row()), air.stop_details_for(tables, trips))
+
+    def test_nc_with_weekday_days_is_still_inconsistent(self):
+        payload = copy.deepcopy(self.fixture)
+        payload['pages'][0]['table'][0][1] = 'NC'
         with self.assertRaises(air.ScheduleError):
             self.run_fixture(payload)
 

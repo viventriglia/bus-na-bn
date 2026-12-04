@@ -31,6 +31,10 @@ COME FUNZIONA
    effettuazione: si includono solo le colonne lun-ven/lun-sab, verificando
    che il codice FE5/FE6 concordi. DOM + Dom e festivi vengono esclusi e
    riportati nel JSON. Codici sconosciuti o contraddittori bloccano AIR.
+   Anche NC (Natale, Capodanno e Pasqua), con il campo giorni vuoto nel
+   formato misto, e' riconosciuto ed escluso dai risultati feriali e dalle
+   relative fermate. Il report lo elenca tra le colonne festive escluse.
+   Un codice NC associato a giorni feriali resta incoerente e blocca AIR.
    Le colonne fisiche dell'intestazione sono estese alle righe senza griglia,
    cosi' il capolinea finale non si fonde con la legenda. Le celle vuote
    restano nella propria colonna. Si accettano i nomi ufficiali alternativi
