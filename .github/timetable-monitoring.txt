@@ -99,7 +99,18 @@ sulla stessa pagina. Il link viene risolto a ogni controllo anche se cambia
 in una pagina separata, purche' resti sul dominio ufficiale HTTPS. Senza
 link si accetta la home solo se contiene una tabella completa e univoca.
 
-La fonte e' HTML esportato da Word, con codifica windows-1252. Il parser
+Il sito ristrutturato del 10/12/2026 e' HTML UTF-8: si individua la sezione
+dal titolo Benevento-Napoli, poi Dettaglio corse e fermate. Le intestazioni
+Andata/Ritorno e CORSA associano ogni riquadro ai propri orari e fermate,
+senza dipendere dai nomi delle classi CSS o dall'ID dell'ancora. I riepiloghi
+di partenza, il sabato, le mappe e le altre linee non alimentano le corse.
+Ogni intestazione deve avere un riquadro completo: una descrizione mancante
+o un riquadro non riconosciuto non viene interpretato come corsa cancellata.
+Se si trovano insieme i riquadri e una tabella Napoli completa, si segnala
+ambiguita' invece di scegliere silenziosamente una delle due fonti.
+
+Resta supportato anche il precedente HTML esportato da Word, con codifica
+windows-1252. Il parser
 legge le celle ANDATA/RITORNO, associa ogni intestazione CORSA al relativo
 testo e riconosce tutti gli orari accanto alle fermate previste. Supporta
 aggiunte e rimozioni di colonne, varianti h:mm/h.mm e normali cambi grafici.

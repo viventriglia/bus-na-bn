@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -15,6 +16,14 @@ FIXTURE = Path(__file__).parent / "fixtures" / "mottam.html"
 
 def fixture():
     return FIXTURE.read_text(encoding="utf-8")
+
+
+def cards_fixture():
+    return FIXTURE.with_name("mottam-cards.html").read_text(encoding="utf-8")
+
+
+def cards(html):
+    return re.findall(r'<article class="trip">.*?</article>', html, re.S)
 
 
 def table_rows():
@@ -115,6 +124,60 @@ class ParserTests(unittest.TestCase):
             mot.parse_schedule(fixture().replace("dal lunedì al sabato", "solo sabato"))
 
 
+class CardParserTests(unittest.TestCase):
+    def test_new_markup_matches_all_legacy_journeys_and_stops(self):
+        self.assertEqual(mot.parse_schedule(cards_fixture()), mot.parse_schedule(fixture()))
+        self.assertEqual(mot.discover_schedule(cards_fixture(), mot.HOME_URL), mot.HOME_URL)
+
+    def test_new_navigation_survives_a_moved_page(self):
+        self.assertEqual(mot.discover_schedule('<a href="/nuovi-orari.html#bn-na">Napoli</a>', mot.HOME_URL),
+                         'https://www.mottam.com/nuovi-orari.html')
+
+    def test_ids_css_wrappers_summaries_and_other_routes_do_not_supply_trip_times(self):
+        html = cards_fixture()
+        html = re.sub(r'\s(?:class|id)="[^"]*"', '', html)
+        html = html.replace('ore 6.45 partenza', 'ore <strong>6.45</strong> partenza')
+        html = html.replace('<span class="time">06:45</span>', '<span>23:59</span>')
+        html = html.replace('06:45', '23:59').replace('14:45 testo di altra linea', '00:01 altra linea')
+        html = html.replace('<h4>CORSA 1 (dal lunedì al venerdì)</h4>',
+                            '<div><h4>CORSA 1 (dal lunedì al venerdì)</h4></div>')
+        self.assertEqual(mot.parse_schedule(html), mot.parse_schedule(fixture()))
+
+    def test_added_and_removed_cards_preserve_publisher_numbers(self):
+        html = cards_fixture()
+        course = cards(html)[-1]
+        extra = course.replace('CORSA 3', 'CORSA 4').replace('17.05', '19.05').replace('17.20', '19.20').replace('18.20', '20.20').replace('18.25', '20.25')
+        result = mot.parse_schedule(html.replace(course, course + extra))
+        self.assertEqual(len(result), 7)
+        self.assertEqual(result[-1]['id'], 'MOTTAM-R4')
+        result = mot.parse_schedule(html.replace(cards(html)[1], ''))
+        self.assertEqual(len(result), 5)
+        self.assertEqual(result[1]['id'], 'MOTTAM-A3')
+
+    def test_missing_body_or_unrecognized_card_cannot_look_like_a_cancellation(self):
+        html = cards_fixture()
+        course = cards(html)[0]
+        for replacement in [re.sub(r'<p>.*?</p>', '', course, flags=re.S),
+                            course.replace('<article', '<div').replace('</article>', '</div>'),
+                            course.replace('Bar\n  2000', 'Unknown stop')]:
+            with self.subTest(replacement=replacement), self.assertRaises(mot.ScheduleError):
+                mot.parse_schedule(html.replace(course, replacement))
+
+    def test_invalid_times_and_changed_days_require_review(self):
+        for before, after in [('6.45', '25.45'), ('6.45', '09.45'),
+                              ('dal lunedì al venerdì', 'solo sabato')]:
+            with self.subTest(after=after), self.assertRaises(mot.ScheduleError):
+                mot.parse_schedule(cards_fixture().replace(before, after))
+
+    def test_duplicates_mixed_layouts_and_incomplete_directions_are_rejected(self):
+        html = cards_fixture()
+        course = cards(html)[0]
+        for invalid in [html + html, html + fixture(), html.replace(course, course + course),
+                        html.replace('<h3>Ritorno</h3>', ''), html.replace('</details>', '', 1)]:
+            with self.subTest(length=len(invalid)), self.assertRaises(mot.ScheduleError):
+                mot.parse_schedule(invalid)
+
+
 class ApplicationTests(unittest.TestCase):
     def run_isolated(self, html, online):
         with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
@@ -156,6 +219,25 @@ class ApplicationTests(unittest.TestCase):
         payload = json.loads(after["OUTPUT_PATH"].decode("utf-8").replace("\r\n", "\n").split(" = ", 1)[1].removesuffix(";\n"))
         self.assertEqual(payload["lineUpdates"], metadata)
         self.assertEqual(len(payload["journeys"]), 6)
+
+    def test_live_cards_update_confirmation_without_changing_other_operator_data(self):
+        code, report, before, after = self.run_isolated(cards_fixture(), online=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(report['status'], 'unchanged')
+        self.assertTrue(report['applied'])
+        self.assertEqual(before['CSV_PATH'], after['CSV_PATH'])
+        self.assertEqual(before['MOTTAM_PATH'], after['MOTTAM_PATH'])
+        old = json.loads(before['LINE_UPDATES_PATH'])
+        new = json.loads(after['LINE_UPDATES_PATH'])
+        self.assertEqual(new['AIR'], old['AIR'])
+        self.assertEqual(new['EAV'], old['EAV'])
+        self.assertEqual(new['MOT.TAM']['checked_at'], report['checked_at'])
+
+    def test_invalid_cards_do_not_modify_published_files(self):
+        code, report, before, after = self.run_isolated(cards_fixture().replace('6.45', '25.45'), online=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(report['status'], 'error')
+        self.assertEqual(before, after)
 
     def test_local_html_does_not_advance_online_confirmation(self):
         code, report, before, after = self.run_isolated(fixture(), online=False)

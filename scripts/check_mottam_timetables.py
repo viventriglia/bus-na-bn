@@ -1,4 +1,4 @@
-"""Extract MOT.TAM's weekday journeys from the official Naples HTML table.
+"""Extract MOT.TAM's weekday journeys from the official Naples HTML.
 
 Default: report and proposals only. --apply also updates MOT.TAM's CSV,
 metadata and data.js, after a complete and unambiguous extraction.
@@ -14,6 +14,7 @@ import sys
 import time
 import unicodedata
 from datetime import datetime, timezone
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -94,14 +95,14 @@ def discover_schedule(html: str, home_url: str) -> str:
     parser.feed(html)
     candidates = set()
     for href, label in parser.links:
-        if normalized(label) in {"orari napoli", "orari benevento napoli"}:
+        if normalized(label) in {"napoli", "benevento napoli", "orari napoli", "orari benevento napoli"}:
             url = urldefrag(urljoin(home_url, href))[0]
             if not official_url(url):
                 raise ScheduleError("Il link ORARI NAPOLI non appartiene a MOT.TAM")
             candidates.add(url)
     if len(candidates) > 1:
         raise ScheduleError("Piu' pagine distinte per ORARI NAPOLI: verifica manuale necessaria")
-    # If navigation disappears, accept only a complete table on the home page.
+    # Missing navigation still requires a complete, unambiguous schedule below.
     return candidates.pop() if candidates else urldefrag(home_url)[0]
 
 
@@ -161,6 +162,111 @@ class TableParser(HTMLParser):
             self.tables.append(self.stack.pop()["rows"])
 
 
+@dataclass
+class HtmlNode:
+    tag: str
+    children: list = field(default_factory=list)
+    closed: bool = False
+
+    def text(self, exclude=None):
+        if self is exclude or self.tag in {"script", "style", "template"}:
+            return ""
+        return " ".join(child.text(exclude) if isinstance(child, HtmlNode) else child for child in self.children)
+
+
+class HtmlTree(HTMLParser):
+    """Keep headings and journey cards together without relying on CSS names."""
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = HtmlNode("document", closed=True)
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = HtmlNode(tag, closed=tag in self.VOID)
+        self.stack[-1].children.append(node)
+        if not node.closed:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.stack[-1].children.append(HtmlNode(tag, closed=True))
+
+    def handle_data(self, text):
+        self.stack[-1].children.append(text)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index].tag == tag:
+                self.stack[index].closed = True
+                del self.stack[index:]
+                return
+
+
+def elements(node, prune=()):
+    for child in node.children:
+        if isinstance(child, HtmlNode) and child.tag not in {"script", "style", "template"}:
+            yield child
+            if child.tag not in prune:
+                yield from elements(child, prune)
+
+
+def course_number(text: str) -> int:
+    match = re.fullmatch(r"corsa (\d+) dal lunedi al (?:venerdi|sabato)", normalized(text))
+    if not match or not 1 <= int(match[1]) <= 99:
+        raise ScheduleError(f"Intestazione della corsa non riconosciuta: {text}")
+    return int(match[1])
+
+
+def parse_card_schedule(html: str) -> list[dict] | None:
+    parser = HtmlTree()
+    parser.feed(html)
+    parser.close()
+    routes = [node for node in elements(parser.root) if node.tag == "section" and any(
+        isinstance(child, HtmlNode) and child.tag == "h2" and normalized(child.text()) == "benevento napoli"
+        for child in node.children
+    )]
+    if not routes:
+        return None
+    if len(routes) != 1 or not routes[0].closed:
+        raise ScheduleError("Sezione Benevento-Napoli ripetuta o incompleta")
+    details = [node for node in elements(routes[0]) if node.tag == "details" and any(
+        isinstance(child, HtmlNode) and child.tag == "summary"
+        and normalized(child.text()) == "dettaglio corse e fermate" for child in node.children
+    )]
+    if len(details) != 1 or not details[0].closed:
+        raise ScheduleError("Dettaglio corse e fermate assente, ripetuto o incompleto")
+    direction = None
+    seen = set()
+    counts = {"andata": 0, "ritorno": 0}
+    result = []
+    used_headings = set()
+    for node in elements(details[0], prune={"article", "h3"}):
+        if node.tag == "h3":
+            direction = normalized(node.text())
+            if not node.closed or direction not in counts or direction in seen:
+                raise ScheduleError("Direzioni dei riquadri MOT.TAM non riconosciute o ripetute")
+            seen.add(direction)
+        elif node.tag == "article":
+            headings = [child for child in elements(node) if child.tag == "h4"]
+            if direction is None or not node.closed or len(headings) != 1 or not headings[0].closed:
+                raise ScheduleError("Riquadro corsa senza direzione/intestazione univoca o incompleto")
+            number = course_number(headings[0].text())
+            used_headings.add(id(headings[0]))
+            result.append(parse_journey(direction, number, node.text(exclude=headings[0])))
+            counts[direction] += 1
+    if not all(counts.values()):
+        raise ScheduleError("Manca una direzione completa nei riquadri MOT.TAM")
+    expected_headings = {id(node) for node in elements(details[0]) if node.tag == "h4"}
+    if used_headings != expected_headings:
+        raise ScheduleError("Intestazione di corsa senza riquadro riconoscibile")
+    ids = [journey["id"] for journey in result]
+    signatures = [(journey["direction"], tuple(journey["stops"])) for journey in result]
+    if len(ids) != len(set(ids)) or len(signatures) != len(set(signatures)):
+        raise ScheduleError("Corse MOT.TAM duplicate")
+    return result
+
+
 def parse_journey(direction: str, number: int, text: str) -> dict:
     text = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text)).strip()
     pattern = OUTBOUND if direction == "andata" else INBOUND
@@ -191,6 +297,11 @@ def parse_schedule(html: str) -> list[dict]:
         any(len(row) == 1 and normalized(row[0]) == label for row in table)
         for label in ("andata", "ritorno")
     )]
+    cards = parse_card_schedule(html)
+    if cards is not None:
+        if candidates:
+            raise ScheduleError("Orari MOT.TAM presenti sia in tabella sia in riquadri: fonte ambigua")
+        return cards
     if len(candidates) != 1:
         raise ScheduleError(f"Attesa una tabella ANDATA/RITORNO, trovate {len(candidates)}")
     result = []
@@ -208,10 +319,7 @@ def parse_schedule(html: str) -> list[dict]:
             headers = []
         elif direction and headers == []:
             for cell in row:
-                match = re.fullmatch(r"corsa (\d+) dal lunedi al (?:venerdi|sabato)", normalized(cell))
-                if not match or not 1 <= int(match[1]) <= 99:
-                    raise ScheduleError(f"Intestazione della corsa non riconosciuta: {cell}")
-                headers.append(int(match[1]))
+                headers.append(course_number(cell))
             if len(headers) != len(set(headers)):
                 raise ScheduleError("Numeri di corsa duplicati")
         elif direction and headers:
