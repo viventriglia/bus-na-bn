@@ -774,7 +774,7 @@ window.BUS_SCHEDULE_DATA = {
   "lineUpdates": {
     "AIR": {
       "updated_at": "2026-12-04T08:24:18.044289+00:00",
-      "checked_at": "2026-12-10T16:28:06.544553+00:00"
+      "checked_at": "2026-12-12T08:00:20.227434+00:00"
     },
     "EAV": {
       "updated_at": "2026-11-24T10:55:55.091337+00:00",
@@ -782,7 +782,7 @@ window.BUS_SCHEDULE_DATA = {
     },
     "MOT.TAM": {
       "updated_at": "2026-09-05T16:47:58+02:00",
-      "checked_at": "2026-12-10T16:28:11.684228+00:00"
+      "checked_at": "2026-12-12T08:00:24.757022+00:00"
     }
   },
   "stopDetails": {
